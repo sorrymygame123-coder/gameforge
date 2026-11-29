@@ -1,0 +1,14 @@
+{
+  "name": "gameforge-monorepo",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "games/*"
+  ],
+  "scripts": {
+    "dev": "npm --workspace=apps/web run dev",
+    "build:sdk": "npm --workspace=packages/gameforge-sdk run build",
+    "build:games": "npm --workspaces --if-present run build"
+  }
+}

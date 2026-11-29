@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Pixel Runner 2D — GameForge</title>
+  <style>
+    body { margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; background: #0f172a; color: #f8fafc; font-family: system-ui, sans-serif; }
+    canvas { border: 2px solid #38bdf8; border-radius: 8px; background: #1e293b; }
+    .controls { margin-top: 12px; display: flex; gap: 12px; align-items: center; }
+    button { background: #10b981; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 600; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <canvas id="game" width="640" height="320"></canvas>
+  <div class="controls">
+    <span>Press <strong>Space</strong> to Jump</span>
+    <span id="hudScore">Score: 0</span>
+    <button id="saveScore">Submit Score</button>
+  </div>
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    let playerY = 240, velocityY = 0, score = 0, obstacleX = 640;
+
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space" && playerY >= 240) velocityY = -12;
+    });
+
+    function loop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Ground
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(0, 280, canvas.width, 40);
+
+      // Player
+      velocityY += 0.6;
+      playerY = Math.min(240, playerY + velocityY);
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(80, playerY, 32, 40);
+
+      // Obstacle
+      obstacleX -= 5;
+      if (obstacleX < -24) {
+        obstacleX = 640;
+        score += 100;
+        document.getElementById("hudScore").textContent = "Score: " + score;
+      }
+      ctx.fillStyle = "#f43f5e";
+      ctx.fillRect(obstacleX, 248, 24, 32);
+
+      // Simple collision reset
+      if (obstacleX < 112 && obstacleX + 24 > 80 && playerY + 40 > 248) {
+        score = 0;
+        obstacleX = 640;
+        document.getElementById("hudScore").textContent = "Score: 0";
+      }
+
+      requestAnimationFrame(loop);
+    }
+    loop();
+
+    document.getElementById("saveScore").addEventListener("click", () => {
+      window.parent.postMessage({
+        source: "GAMEFORGE_GAME",
+        requestId: crypto.randomUUID(),
+        type: "SUBMIT_SCORE",
+        data: { score }
+      }, "*");
+      alert("Score (" + score + ") submitted to GameForge!");
+    });
+  </script>
+</body>
+</html>

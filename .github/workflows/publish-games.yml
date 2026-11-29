@@ -1,0 +1,25 @@
+name: Publish 2D & 3D Game Bundles
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "games/**"
+
+jobs:
+  sync-games-to-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Upload Game Bundles to Supabase Storage
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+        run: |
+          echo "Syncing games/ directory to Supabase Storage bucket 'game-bundles'..."
+          # Add your supabase storage cp or Cloudflare R2 upload command here

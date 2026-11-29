@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Cyber Drift 3D — GameForge</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #050814; color: #fff; font-family: system-ui, sans-serif; }
+    #hud { position: absolute; top: 16px; left: 16px; z-index: 10; background: rgba(0,0,0,0.55); padding: 12px 16px; border-radius: 8px; }
+    button { margin-top: 8px; background: #3b82f6; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div><strong>Cyber Drift 3D</strong> (Three.js)</div>
+    <div id="scoreText">Score: 0</div>
+    <button id="submitBtn">Submit Score to GameForge</button>
+  </div>
+  <script type="module">
+    import * as THREE from "https://unpkg.com/three@0.165.0/build/three.module.js";
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x050814, 0.04);
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    const grid = new THREE.GridHelper(100, 50, 0x00ffff, 0x1e293b);
+    scene.add(grid);
+
+    const cube = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 0.6, 2.5),
+      new THREE.MeshNormalMaterial()
+    );
+    cube.position.y = 0.5;
+    scene.add(cube);
+
+    camera.position.set(0, 3, 6);
+    camera.lookAt(cube.position);
+
+    let score = 0;
+    function animate() {
+      requestAnimationFrame(animate);
+      cube.rotation.y += 0.015;
+      grid.position.z = (grid.position.z + 0.15) % 2;
+      score += 1;
+      document.getElementById("scoreText").textContent = `Score: ${score}`;
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    document.getElementById("submitBtn").addEventListener("click", () => {
+      window.parent.postMessage({
+        source: "GAMEFORGE_GAME",
+        requestId: crypto.randomUUID(),
+        type: "SUBMIT_SCORE",
+        data: { score }
+      }, "*");
+      alert(`Score (${score}) sent to GameForge portal!`);
+    });
+  </script>
+</body>
+</html>
