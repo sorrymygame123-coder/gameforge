@@ -1,74 +1,298 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <title>Pixel Runner 2D — GameForge</title>
   <style>
-    body { margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; background: #0f172a; color: #f8fafc; font-family: system-ui, sans-serif; }
-    canvas { border: 2px solid #38bdf8; border-radius: 8px; background: #1e293b; }
-    .controls { margin-top: 12px; display: flex; gap: 12px; align-items: center; }
-    button { background: #10b981; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 600; cursor: pointer; }
+    * { box-sizing: border-box; user-select: none; }
+    body { margin: 0; background: #090d16; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; overflow: hidden; }
+    #wrap { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+    canvas { width: 100%; height: 100%; display: block; }
+    #overlay {
+      position: absolute; inset: 0; background: rgba(9, 13, 22, 0.82); backdrop-filter: blur(5px);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px;
+    }
+    h1 { margin: 0 0 8px; font-size: 36px; color: #38bdf8; letter-spacing: 1px; }
+    p { margin: 0 0 20px; color: #94a3b8; max-width: 440px; }
+    button {
+      background: #10b981; color: #042f2e; border: none; padding: 12px 28px;
+      border-radius: 10px; font-size: 16px; font-weight: 800; cursor: pointer;
+    }
+    button:hover { background: #34d399; }
+    #status { margin-top: 12px; font-size: 13px; color: #38bdf8; min-height: 18px; }
   </style>
 </head>
 <body>
-  <canvas id="game" width="640" height="320"></canvas>
-  <div class="controls">
-    <span>Press <strong>Space</strong> to Jump</span>
-    <span id="hudScore">Score: 0</span>
-    <button id="saveScore">Submit Score</button>
+  <div id="wrap">
+    <canvas id="game" width="960" height="540"></canvas>
+    <div id="overlay">
+      <h1 id="title">PIXEL RUNNER 2D</h1>
+      <p id="sub"><strong>SPACE / UP / CLICK</strong> to Double Jump &bull; <strong>DOWN / S</strong> to Cyber-Slide under drones. Collect energy shards for combos!</p>
+      <button id="playBtn">START RUN</button>
+      <div id="status"></div>
+    </div>
   </div>
+
   <script>
     const canvas = document.getElementById("game");
     const ctx = canvas.getContext("2d");
-    let playerY = 240, velocityY = 0, score = 0, obstacleX = 640;
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    function beep(freq, type, dur, vol = 0.1) {
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      o.frequency.exponentialRampToValueAtTime(freq * 0.6, audioCtx.currentTime + dur);
+      g.gain.setValueAtTime(vol, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + dur);
+    }
+
+    const GROUND_Y = 430;
+    let running = false;
+    let score = 0;
+    let combo = 1;
+    let speed = 420;
+    let shake = 0;
+    let spawnTimer = 0;
+
+    const player = { x: 140, y: GROUND_Y - 56, w: 38, h: 56, vy: 0, jumps: 0, sliding: false };
+    const obstacles = [];
+    const coins = [];
+    const particles = [];
+    const buildings = Array.from({ length: 14 }, (_, i) => ({
+      x: i * 90,
+      w: 55 + (i % 3) * 25,
+      h: 110 + ((i * 47) % 160),
+    }));
+
+    function spawnParticles(x, y, color, count = 12) {
+      for (let i = 0; i < count; i++) {
+        particles.push({
+          x, y,
+          vx: (Math.random() - 0.5) * 320,
+          vy: (Math.random() - 0.8) * 320,
+          life: 0.45,
+          color
+        });
+      }
+    }
+
+    function jump() {
+      if (!running) return;
+      if (player.jumps < 2) {
+        player.vy = player.jumps === 0 ? -760 : -660;
+        player.jumps++;
+        player.sliding = false;
+        beep(player.jumps === 1 ? 360 : 520, "square", 0.12);
+        spawnParticles(player.x + 18, player.y + player.h, "#38bdf8", 8);
+      }
+    }
 
     window.addEventListener("keydown", (e) => {
-      if (e.code === "Space" && playerY >= 240) velocityY = -12;
+      if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
+        e.preventDefault();
+        if (!running) startGame();
+        else jump();
+      }
+      if ((e.code === "ArrowDown" || e.code === "KeyS") && running) {
+        player.sliding = true;
+      }
     });
+    window.addEventListener("keyup", (e) => {
+      if (e.code === "ArrowDown" || e.code === "KeyS") player.sliding = false;
+    });
+    canvas.addEventListener("pointerdown", () => { if (running) jump(); });
 
-    function loop() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      // Ground
-      ctx.fillStyle = "#334155";
-      ctx.fillRect(0, 280, canvas.width, 40);
-
-      // Player
-      velocityY += 0.6;
-      playerY = Math.min(240, playerY + velocityY);
-      ctx.fillStyle = "#38bdf8";
-      ctx.fillRect(80, playerY, 32, 40);
-
-      // Obstacle
-      obstacleX -= 5;
-      if (obstacleX < -24) {
-        obstacleX = 640;
-        score += 100;
-        document.getElementById("hudScore").textContent = "Score: " + score;
-      }
-      ctx.fillStyle = "#f43f5e";
-      ctx.fillRect(obstacleX, 248, 24, 32);
-
-      // Simple collision reset
-      if (obstacleX < 112 && obstacleX + 24 > 80 && playerY + 40 > 248) {
-        score = 0;
-        obstacleX = 640;
-        document.getElementById("hudScore").textContent = "Score: 0";
-      }
-
-      requestAnimationFrame(loop);
+    function startGame() {
+      obstacles.length = 0;
+      coins.length = 0;
+      particles.length = 0;
+      player.y = GROUND_Y - 56;
+      player.vy = 0;
+      player.jumps = 0;
+      player.sliding = false;
+      score = 0;
+      combo = 1;
+      speed = 430;
+      spawnTimer = 0.6;
+      running = true;
+      document.getElementById("overlay").style.display = "none";
+      document.getElementById("status").textContent = "";
+      beep(440, "triangle", 0.18);
     }
-    loop();
 
-    document.getElementById("saveScore").addEventListener("click", () => {
+    function endGame() {
+      running = false;
+      shake = 14;
+      beep(120, "sawtooth", 0.45, 0.2);
+      spawnParticles(player.x + 20, player.y + 25, "#f43f5e", 24);
+      const finalScore = Math.floor(score);
+      document.getElementById("title").textContent = "WIPEOUT!";
+      document.getElementById("sub").innerHTML = `Score: <strong style="color:#10b981;font-size:22px">${finalScore.toLocaleString()}</strong>`;
+      document.getElementById("playBtn").textContent = "RUN AGAIN";
+      document.getElementById("overlay").style.display = "flex";
+
       window.parent.postMessage({
         source: "GAMEFORGE_GAME",
         requestId: crypto.randomUUID(),
         type: "SUBMIT_SCORE",
-        data: { score }
+        data: { score: finalScore, metadata: { maxCombo: combo } }
       }, "*");
-      alert("Score (" + score + ") submitted to GameForge!");
-    });
+      document.getElementById("status").textContent = "Score sent to GameForge leaderboard!";
+    }
+
+    document.getElementById("playBtn").addEventListener("click", startGame);
+
+    let last = performance.now();
+    function loop(now) {
+      requestAnimationFrame(loop);
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+
+      ctx.save();
+      if (shake > 0) {
+        ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+        shake = Math.max(0, shake - dt * 45);
+      }
+
+      // Sky gradient
+      const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      grad.addColorStop(0, "#090d16");
+      grad.addColorStop(1, "#1e1b4b");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Parallax skyline
+      ctx.fillStyle = "#111827";
+      buildings.forEach((b) => {
+        if (running) b.x -= speed * 0.22 * dt;
+        if (b.x + b.w < 0) b.x = canvas.width + 20;
+        ctx.fillRect(b.x, GROUND_Y - b.h, b.w, b.h);
+      });
+
+      // Ground
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(0, GROUND_Y, canvas.width, canvas.height - GROUND_Y);
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(0, GROUND_Y, canvas.width, 4);
+
+      if (running) {
+        speed = Math.min(860, speed + dt * 11);
+        score += speed * dt * 0.25;
+
+        player.h = player.sliding && player.jumps === 0 ? 28 : 56;
+        player.vy += 2100 * dt;
+        player.y += player.vy * dt;
+        if (player.y >= GROUND_Y - player.h) {
+          player.y = GROUND_Y - player.h;
+          player.vy = 0;
+          player.jumps = 0;
+        }
+
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+          const isDrone = Math.random() < 0.38;
+          obstacles.push({
+            x: canvas.width + 40,
+            y: isDrone ? GROUND_Y - 76 : GROUND_Y - 46,
+            w: isDrone ? 54 : 34,
+            h: isDrone ? 32 : 46,
+            isDrone
+          });
+          // Arc of 3 energy shards
+          for (let c = 0; c < 3; c++) {
+            coins.push({
+              x: canvas.width + 55 + c * 42,
+              y: isDrone ? GROUND_Y - 24 : GROUND_Y - 115 - Math.sin((c / 2) * Math.PI) * 35,
+              r: 9
+            });
+          }
+          spawnTimer = Math.max(0.75, 520 / speed);
+        }
+
+        // Update & check coins
+        for (let i = coins.length - 1; i >= 0; i--) {
+          const c = coins[i];
+          c.x -= speed * dt;
+          if (
+            c.x + c.r > player.x && c.x - c.r < player.x + player.w &&
+            c.y + c.r > player.y && c.y - c.r < player.y + player.h
+          ) {
+            beep(780, "sine", 0.09, 0.09);
+            spawnParticles(c.x, c.y, "#facc15", 6);
+            score += 50 * combo;
+            combo = Math.min(10, combo + 1);
+            coins.splice(i, 1);
+            continue;
+          }
+          if (c.x < -30) {
+            combo = 1;
+            coins.splice(i, 1);
+          }
+        }
+
+        // Update & check obstacles
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const o = obstacles[i];
+          o.x -= speed * dt;
+          if (
+            player.x + 6 < o.x + o.w && player.x + player.w - 6 > o.x &&
+            player.y + 4 < o.y + o.h && player.y + player.h - 4 > o.y
+          ) {
+            endGame();
+            break;
+          }
+          if (o.x + o.w < -40) obstacles.splice(i, 1);
+        }
+      }
+
+      // Draw coins
+      coins.forEach((c) => {
+        ctx.fillStyle = "#facc15";
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Draw obstacles
+      obstacles.forEach((o) => {
+        ctx.fillStyle = o.isDrone ? "#e879f9" : "#f43f5e";
+        ctx.fillRect(o.x, o.y, o.w, o.h);
+      });
+
+      // Draw player
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(player.x, player.y, player.w, player.h);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(player.x + 22, player.y + 8, 12, 8); // Visor
+
+      // Draw particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = Math.max(0, p.life * 2);
+        ctx.fillRect(p.x, p.y, 6, 6);
+        ctx.globalAlpha = 1;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      // HUD
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "bold 22px system-ui, sans-serif";
+      ctx.fillText(`SCORE: ${Math.floor(score).toLocaleString()}`, 24, 38);
+      ctx.fillStyle = "#facc15";
+      ctx.fillText(`COMBO: ${combo}x`, 24, 66);
+
+      ctx.restore();
+    }
+    loop(performance.now());
   </script>
 </body>
 </html>

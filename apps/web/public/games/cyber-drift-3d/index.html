@@ -1,63 +1,312 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <title>Cyber Drift 3D — GameForge</title>
   <style>
-    body { margin: 0; overflow: hidden; background: #050814; color: #fff; font-family: system-ui, sans-serif; }
-    #hud { position: absolute; top: 16px; left: 16px; z-index: 10; background: rgba(0,0,0,0.55); padding: 12px 16px; border-radius: 8px; }
-    button { margin-top: 8px; background: #3b82f6; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+    * { box-sizing: border-box; user-select: none; }
+    body { margin: 0; overflow: hidden; background: #030712; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; }
+    #hud {
+      position: absolute; top: 16px; left: 16px; right: 16px;
+      display: flex; justify-content: space-between; pointer-events: none; z-index: 10;
+    }
+    .pill {
+      background: rgba(15, 23, 42, 0.78); backdrop-filter: blur(8px);
+      border: 1px solid rgba(56, 189, 248, 0.35); padding: 10px 16px; border-radius: 10px;
+    }
+    .score-val { font-size: 24px; font-weight: 800; color: #38bdf8; font-variant-numeric: tabular-nums; }
+    #overlay {
+      position: absolute; inset: 0; background: rgba(2, 6, 23, 0.82); backdrop-filter: blur(6px);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; z-index: 20; padding: 20px;
+    }
+    h1 { margin: 0 0 8px; font-size: 38px; letter-spacing: 1px; background: linear-gradient(90deg, #38bdf8, #e879f9); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    p { margin: 0 0 20px; color: #94a3b8; max-width: 420px; }
+    button {
+      background: linear-gradient(135deg, #2563eb, #9333ea); color: #fff; border: none;
+      padding: 12px 28px; border-radius: 10px; font-size: 16px; font-weight: 700;
+      cursor: pointer; box-shadow: 0 0 24px rgba(56, 189, 248, 0.4); transition: transform 0.1s;
+    }
+    button:hover { transform: scale(1.04); }
+    #status { margin-top: 12px; font-size: 13px; color: #34d399; min-height: 18px; }
   </style>
 </head>
 <body>
   <div id="hud">
-    <div><strong>Cyber Drift 3D</strong> (Three.js)</div>
-    <div id="scoreText">Score: 0</div>
-    <button id="submitBtn">Submit Score to GameForge</button>
+    <div class="pill">
+      <div style="font-size:11px;color:#94a3b8;text-transform:uppercase">Score</div>
+      <div class="score-val" id="scoreVal">0</div>
+    </div>
+    <div class="pill" style="text-align:right">
+      <div style="font-size:11px;color:#94a3b8;text-transform:uppercase">Speed &bull; Multiplier</div>
+      <div class="score-val" id="multVal">1.0x</div>
+    </div>
   </div>
+
+  <div id="overlay">
+    <h1 id="overTitle">CYBER DRIFT 3D</h1>
+    <p id="overSub">Use <strong>A / D</strong> or <strong>Left / Right Arrows</strong> to switch lanes. Dodge red plasma walls and grab cyan energy cores.</p>
+    <button id="startBtn">LAUNCH RUN</button>
+    <div id="status"></div>
+  </div>
+
   <script type="module">
     import * as THREE from "https://unpkg.com/three@0.165.0/build/three.module.js";
 
+    // --- Synthesized Web Audio ---
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playTone(freq, type, duration, vol = 0.12) {
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.5, audioCtx.currentTime + duration);
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    }
+
+    // --- Scene & Renderer ---
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x050814, 0.04);
-    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    scene.background = new THREE.Color(0x040714);
+    scene.fog = new THREE.FogExp2(0x040714, 0.022);
+
+    const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 140);
+    camera.position.set(0, 3.6, 7.2);
+    camera.lookAt(0, 0.8, -8);
+
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     document.body.appendChild(renderer.domElement);
 
-    const grid = new THREE.GridHelper(100, 50, 0x00ffff, 0x1e293b);
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Lights
+    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+    const dirLight = new THREE.DirectionalLight(0x38bdf8, 1.5);
+    dirLight.position.set(5, 12, 8);
+    scene.add(dirLight);
+
+    // Neon Track & Grid
+    const grid = new THREE.GridHelper(160, 80, 0xd946ef, 0x1e1b4b);
+    grid.position.y = 0;
     scene.add(grid);
 
-    const cube = new THREE.Mesh(
-      new THREE.BoxGeometry(1.5, 0.6, 2.5),
-      new THREE.MeshNormalMaterial()
+    const laneMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.25 });
+    [-3.2, -1.06, 1.06, 3.2].forEach((x) => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 160), laneMat);
+      rail.position.set(x, 0.02, -60);
+      scene.add(rail);
+    });
+
+    // Synthwave Sun
+    const sun = new THREE.Mesh(
+      new THREE.CircleGeometry(18, 32),
+      new THREE.MeshBasicMaterial({ color: 0xf43f5e })
     );
-    cube.position.y = 0.5;
-    scene.add(cube);
+    sun.position.set(0, 12, -110);
+    scene.add(sun);
 
-    camera.position.set(0, 3, 6);
-    camera.lookAt(cube.position);
+    // Player Hover Ship
+    const ship = new THREE.Group();
+    const hull = new THREE.Mesh(
+      new THREE.ConeGeometry(0.65, 2.2, 4),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.6, roughness: 0.2 })
+    );
+    hull.rotation.x = -Math.PI / 2;
+    hull.rotation.y = Math.PI / 4;
+    ship.add(hull);
 
+    const wing = new THREE.Mesh(
+      new THREE.BoxGeometry(1.9, 0.12, 0.7),
+      new THREE.MeshStandardMaterial({ color: 0xe879f9, emissive: 0xa21caf, emissiveIntensity: 0.5 })
+    );
+    wing.position.set(0, -0.05, 0.35);
+    ship.add(wing);
+
+    ship.position.set(0, 0.55, 1.5);
+    scene.add(ship);
+
+    // Game State
+    const LANES = [-2.15, 0, 2.15];
+    let currentLane = 1;
+    let playing = false;
     let score = 0;
-    function animate() {
-      requestAnimationFrame(animate);
-      cube.rotation.y += 0.015;
-      grid.position.z = (grid.position.z + 0.15) % 2;
-      score += 1;
-      document.getElementById("scoreText").textContent = `Score: ${score}`;
-      renderer.render(scene, camera);
-    }
-    animate();
+    let multiplier = 1.0;
+    let speed = 28;
+    let spawnTimer = 0;
+    const objects = [];
+    const particles = [];
 
-    document.getElementById("submitBtn").addEventListener("click", () => {
+    const obstacleGeo = new THREE.BoxGeometry(1.75, 1.2, 1.1);
+    const obstacleMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 0.8 });
+    const orbGeo = new THREE.OctahedronGeometry(0.55, 0);
+    const orbMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.9 });
+
+    function spawnBurst(pos, colorHex) {
+      const geo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      for (let i = 0; i < 16; i++) {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.copy(pos);
+        m.userData.vel = new THREE.Vector3((Math.random() - 0.5) * 9, Math.random() * 7 + 1, (Math.random() - 0.5) * 9);
+        m.userData.life = 0.55;
+        scene.add(m);
+        particles.push(m);
+      }
+    }
+
+    function spawnRow() {
+      const openLane = Math.floor(Math.random() * 3);
+      for (let lane = 0; lane < 3; lane++) {
+        if (lane === openLane) {
+          if (Math.random() < 0.65) {
+            const orb = new THREE.Mesh(orbGeo, orbMat);
+            orb.position.set(LANES[lane], 0.75, -95);
+            orb.userData.type = "orb";
+            scene.add(orb);
+            objects.push(orb);
+          }
+        } else if (Math.random() < 0.78) {
+          const wall = new THREE.Mesh(obstacleGeo, obstacleMat);
+          wall.position.set(LANES[lane], 0.65, -95);
+          wall.userData.type = "wall";
+          scene.add(wall);
+          objects.push(wall);
+        }
+      }
+    }
+
+    function resetGame() {
+      objects.forEach((o) => scene.remove(o));
+      objects.length = 0;
+      currentLane = 1;
+      ship.position.x = 0;
+      score = 0;
+      multiplier = 1.0;
+      speed = 30;
+      spawnTimer = 0;
+      playing = true;
+      document.getElementById("overlay").style.display = "none";
+      document.getElementById("status").textContent = "";
+      playTone(320, "sawtooth", 0.25);
+    }
+
+    function gameOver() {
+      playing = false;
+      playTone(110, "sawtooth", 0.55, 0.22);
+      spawnBurst(ship.position, 0xf43f5e);
+      const finalScore = Math.floor(score);
+      document.getElementById("overTitle").textContent = "SYSTEM CRASH";
+      document.getElementById("overSub").innerHTML = `Final Score: <strong style="color:#38bdf8;font-size:20px">${finalScore.toLocaleString()}</strong>`;
+      document.getElementById("startBtn").textContent = "RACE AGAIN";
+      document.getElementById("overlay").style.display = "flex";
+
+      // Submit score to GameForge portal
       window.parent.postMessage({
         source: "GAMEFORGE_GAME",
         requestId: crypto.randomUUID(),
         type: "SUBMIT_SCORE",
-        data: { score }
+        data: { score: finalScore, metadata: { maxMultiplier: Number(multiplier.toFixed(1)) } }
       }, "*");
-      alert(`Score (${score}) sent to GameForge portal!`);
+      document.getElementById("status").textContent = "Score sent to GameForge leaderboard!";
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (!playing) {
+        if (e.code === "Space" || e.code === "Enter") resetGame();
+        return;
+      }
+      if ((e.code === "ArrowLeft" || e.code === "KeyA") && currentLane > 0) {
+        currentLane--;
+        playTone(440, "triangle", 0.08, 0.08);
+      } else if ((e.code === "ArrowRight" || e.code === "KeyD") && currentLane < 2) {
+        currentLane++;
+        playTone(440, "triangle", 0.08, 0.08);
+      }
     });
+
+    document.getElementById("startBtn").addEventListener("click", resetGame);
+
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      // Update particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.userData.life -= dt;
+        p.position.addScaledVector(p.userData.vel, dt);
+        p.scale.setScalar(Math.max(0.01, p.userData.life * 1.8));
+        if (p.userData.life <= 0) {
+          scene.remove(p);
+          particles.splice(i, 1);
+        }
+      }
+
+      if (playing) {
+        speed = Math.min(72, speed + dt * 0.85);
+        score += speed * multiplier * dt * 4;
+        document.getElementById("scoreVal").textContent = Math.floor(score).toLocaleString();
+        document.getElementById("multVal").textContent = `${multiplier.toFixed(1)}x`;
+
+        // Smooth lane glide & bank
+        const targetX = LANES[currentLane];
+        const diffX = targetX - ship.position.x;
+        ship.position.x += diffX * Math.min(1, dt * 14);
+        ship.rotation.z = -diffX * 0.45;
+        ship.position.y = 0.55 + Math.sin(now * 0.008) * 0.06;
+
+        grid.position.z = (grid.position.z + speed * dt) % 2;
+
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+          spawnRow();
+          spawnTimer = Math.max(0.38, 18 / speed);
+        }
+
+        for (let i = objects.length - 1; i >= 0; i--) {
+          const obj = objects[i];
+          obj.position.z += speed * dt;
+          if (obj.userData.type === "orb") obj.rotation.y += dt * 3.5;
+
+          // Collision check
+          if (Math.abs(obj.position.z - ship.position.z) < 1.15 && Math.abs(obj.position.x - ship.position.x) < 1.05) {
+            if (obj.userData.type === "orb") {
+              playTone(680, "sine", 0.16, 0.14);
+              spawnBurst(obj.position, 0x22d3ee);
+              multiplier = Math.min(5.0, multiplier + 0.2);
+              score += 250 * multiplier;
+              scene.remove(obj);
+              objects.splice(i, 1);
+              continue;
+            } else {
+              gameOver();
+              break;
+            }
+          }
+
+          if (obj.position.z > 10) {
+            scene.remove(obj);
+            objects.splice(i, 1);
+          }
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+    animate(performance.now());
   </script>
 </body>
 </html>

@@ -1,16 +1,23 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useRef } from "react";
 import { supabase } from "../lib/supabase";
 
 interface GamePlayerFrameProps {
-  gameId: string;
+  gameId: string | null;
   gameSlug: string;
   title: string;
   bundleUrl: string;
+  onScoreSubmitted?: () => void;
 }
 
-export function GamePlayerFrame({ gameId, gameSlug, title, bundleUrl }: GamePlayerFrameProps) {
+export function GamePlayerFrame({
+  gameId,
+  gameSlug,
+  title,
+  bundleUrl,
+  onScoreSubmitted,
+}: GamePlayerFrameProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
@@ -41,6 +48,7 @@ export function GamePlayerFrame({ gameId, gameSlug, title, bundleUrl }: GamePlay
 
           case "SAVE_CLOUD": {
             if (!session?.user) return reply(null, "Not authenticated");
+            if (!gameId) return reply(null, "Game not registered in database");
             const { error } = await supabase.from("game_saves").upsert({
               user_id: session.user.id,
               game_id: gameId,
@@ -52,7 +60,7 @@ export function GamePlayerFrame({ gameId, gameSlug, title, bundleUrl }: GamePlay
           }
 
           case "LOAD_CLOUD": {
-            if (!session?.user) return reply(null);
+            if (!session?.user || !gameId) return reply(null);
             const { data } = await supabase
               .from("game_saves")
               .select("save_blob")
@@ -63,7 +71,7 @@ export function GamePlayerFrame({ gameId, gameSlug, title, bundleUrl }: GamePlay
           }
 
           case "SUBMIT_SCORE": {
-            if (!session?.access_token) return reply(null, "Login required to submit scores");
+            if (!session?.access_token) return reply(null, "Sign in to submit scores!");
             const { data, error } = await supabase.functions.invoke("submit-score", {
               body: {
                 gameSlug,
@@ -72,6 +80,7 @@ export function GamePlayerFrame({ gameId, gameSlug, title, bundleUrl }: GamePlay
               },
             });
             if (error) return reply(null, error.message);
+            onScoreSubmitted?.();
             return reply(data);
           }
 
@@ -85,7 +94,7 @@ export function GamePlayerFrame({ gameId, gameSlug, title, bundleUrl }: GamePlay
 
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [gameId, gameSlug]);
+  }, [gameId, gameSlug, onScoreSubmitted]);
 
   return (
     <div style={{ width: "100%", aspectRatio: "16 / 9", background: "#090d16", borderRadius: 12, overflow: "hidden" }}>
