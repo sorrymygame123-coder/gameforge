@@ -21,17 +21,14 @@ export function Navbar() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // PWA Install state
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState(false);
 
   useEffect(() => {
-    // Register PWA Service Worker
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
 
-    // Check if already running as an installed app
     if (window.matchMedia("(display-mode: standalone)").matches) {
       setIsStandalone(true);
     }
@@ -152,13 +149,18 @@ export function Navbar() {
           gap: "0.75rem",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "1.25rem" }}>
           <Link href="/" style={{ fontSize: "1.5rem", fontWeight: 800, color: "#fff", textDecoration: "none" }}>
             GameForge
           </Link>
-          <span style={{ fontSize: 12, padding: "0.25rem 0.6rem", background: "#1e293b", color: "#38bdf8", borderRadius: 999 }}>
-            2D &amp; 3D Web Arcade
-          </span>
+          <nav style={{ display: "flex", alignItems: "center", gap: "1rem", fontSize: 14 }}>
+            <Link href="/" style={{ color: "#cbd5e1", textDecoration: "none", fontWeight: 600 }}>
+              Store
+            </Link>
+            <Link href="/profile" style={{ color: "#cbd5e1", textDecoration: "none", fontWeight: 600 }}>
+              Profile
+            </Link>
+          </nav>
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
@@ -182,9 +184,19 @@ export function Navbar() {
 
           {userEmail ? (
             <>
-              <span style={{ fontSize: 14, color: "#cbd5e1" }}>
-                Playing as <strong style={{ color: "#38bdf8" }}>{username}</strong>
-              </span>
+              <Link
+                href="/profile"
+                style={{
+                  fontSize: 14,
+                  color: "#cbd5e1",
+                  textDecoration: "none",
+                  background: "#1e293b",
+                  padding: "0.45rem 0.85rem",
+                  borderRadius: 8,
+                }}
+              >
+                <strong style={{ color: "#38bdf8" }}>{username}</strong>
+              </Link>
               <button
                 onClick={handleSignOut}
                 style={{
