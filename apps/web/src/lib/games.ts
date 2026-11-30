@@ -1,6 +1,7 @@
 ﻿import { supabase } from "./supabase";
 
 export interface GameCatalogItem {
+  id?: string;
   slug: string;
   title: string;
   dimension: "2D" | "3D";
@@ -10,6 +11,8 @@ export interface GameCatalogItem {
   entryUrl: string;
   assets: string[];
   isCommunity?: boolean;
+  creatorId?: string | null;
+  storagePath?: string | null;
 }
 
 export const BUILTIN_GAMES: GameCatalogItem[] = [
@@ -40,7 +43,7 @@ export const GAME_CATALOG = BUILTIN_GAMES;
 export async function fetchAllGames(): Promise<GameCatalogItem[]> {
   const { data, error } = await supabase
     .from("games")
-    .select("slug, title, dimension, description, storage_path, download_size_mb")
+    .select("id, slug, title, dimension, description, storage_path, download_size_mb, creator_id")
     .order("created_at", { ascending: false });
 
   if (error || !data) return BUILTIN_GAMES;
@@ -54,6 +57,7 @@ export async function fetchAllGames(): Promise<GameCatalogItem[]> {
     if (!pub?.publicUrl) continue;
 
     communityGames.push({
+      id: row.id,
       slug: row.slug,
       title: row.title,
       dimension: (row.dimension || "2D").toUpperCase() === "3D" ? "3D" : "2D",
@@ -63,6 +67,8 @@ export async function fetchAllGames(): Promise<GameCatalogItem[]> {
       entryUrl: pub.publicUrl,
       assets: [pub.publicUrl],
       isCommunity: true,
+      creatorId: row.creator_id ?? null,
+      storagePath: row.storage_path,
     });
   }
 
