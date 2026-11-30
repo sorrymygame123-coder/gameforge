@@ -107,7 +107,7 @@ export default function StudioPage() {
         slug: cleanSlug,
         title: title.trim(),
         dimension: dimension.toLowerCase(),
-        engine: dimension === "3D" ? "Three.js" : "HTML5 Canvas",
+        engine: dimension === "3D" ? "threejs" : "canvas",
         bundle_url: pubData.publicUrl,
         description: description.trim() || `A ${dimension} web game created on GameForge.`,
         creator_id: userId,
@@ -391,4 +391,5 @@ export default function StudioPage() {
     </main>
   );
 }
+
 
