@@ -160,6 +160,9 @@ export function Navbar() {
             <Link href="/profile" style={{ color: "#cbd5e1", textDecoration: "none", fontWeight: 600 }}>
               Profile
             </Link>
+            <Link href="/studio" style={{ color: "#cbd5e1", textDecoration: "none", fontWeight: 600 }}>
+              Studio
+            </Link>
           </nav>
         </div>
 
@@ -340,3 +343,4 @@ export function Navbar() {
     </>
   );
 }
+
