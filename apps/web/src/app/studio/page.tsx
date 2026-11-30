@@ -100,11 +100,15 @@ export default function StudioPage() {
         throw new Error(`Storage upload failed: ${uploadErr.message}`);
       }
 
-      // 2. Insert metadata into public.games
+      const { data: pubData } = supabase.storage.from("game-builds").getPublicUrl(storagePath);
+
+      // 2. Insert metadata into public.games (including required engine & bundle_url columns)
       const { error: dbErr } = await supabase.from("games").insert({
         slug: cleanSlug,
         title: title.trim(),
         dimension: dimension.toLowerCase(),
+        engine: dimension === "3D" ? "Three.js" : "HTML5 Canvas",
+        bundle_url: pubData.publicUrl,
         description: description.trim() || `A ${dimension} web game created on GameForge.`,
         creator_id: userId,
         storage_path: storagePath,
@@ -387,3 +391,4 @@ export default function StudioPage() {
     </main>
   );
 }
+

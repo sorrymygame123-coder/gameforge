@@ -1,0 +1,405 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Neon Starfighter 3D — GameForge</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    body { margin: 0; overflow: hidden; background: #02040a; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; }
+    #hud {
+      position: absolute; top: 16px; left: 16px; right: 16px;
+      display: flex; justify-content: space-between; pointer-events: none; z-index: 10;
+    }
+    .pill {
+      background: rgba(15, 23, 42, 0.78); backdrop-filter: blur(8px);
+      border: 1px solid rgba(56, 189, 248, 0.35); padding: 10px 16px; border-radius: 10px;
+    }
+    .val { font-size: 22px; font-weight: 800; color: #38bdf8; font-variant-numeric: tabular-nums; }
+    #shieldBar { width: 140px; height: 10px; background: #1e293b; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    #shieldFill { width: 100%; height: 100%; background: linear-gradient(90deg, #10b981, #38bdf8); transition: width 0.15s; }
+    #overlay {
+      position: absolute; inset: 0; background: rgba(2, 6, 23, 0.84); backdrop-filter: blur(6px);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; z-index: 20; padding: 20px;
+    }
+    h1 {
+      margin: 0 0 8px; font-size: 38px; letter-spacing: 1px;
+      background: linear-gradient(90deg, #38bdf8, #a855f7, #f43f5e);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    p { margin: 0 0 20px; color: #94a3b8; max-width: 440px; line-height: 1.5; }
+    button {
+      background: linear-gradient(135deg, #2563eb, #9333ea); color: #fff; border: none;
+      padding: 13px 30px; border-radius: 10px; font-size: 16px; font-weight: 800;
+      cursor: pointer; box-shadow: 0 0 24px rgba(56, 189, 248, 0.45);
+    }
+    button:hover { transform: scale(1.04); }
+    #status { margin-top: 12px; font-size: 13px; color: #34d399; min-height: 18px; }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div class="pill">
+      <div style="font-size:11px;color:#94a3b8;text-transform:uppercase">Score &bull; Wave <span id="waveVal">1</span></div>
+      <div class="val" id="scoreVal">0</div>
+    </div>
+    <div class="pill" style="text-align:right">
+      <div style="font-size:11px;color:#94a3b8;text-transform:uppercase">Hull Shield</div>
+      <div id="shieldBar"><div id="shieldFill"></div></div>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <h1 id="overTitle">NEON STARFIGHTER 3D</h1>
+    <p id="overSub">Move with <strong>WASD / Arrows</strong> (or Mouse) and hold <strong>SPACE / Click</strong> to fire twin plasma cannons. Destroy alien interceptors and asteroid cores!</p>
+    <button id="startBtn">LAUNCH STARFIGHTER</button>
+    <div id="status"></div>
+  </div>
+
+  <script type="module">
+    import * as THREE from "https://unpkg.com/three@0.165.0/build/three.module.js";
+
+    // --- Synthesized Web Audio ---
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playSynth(freq, endFreq, type, dur, vol = 0.1) {
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), audioCtx.currentTime + dur);
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + dur);
+    }
+
+    // --- Scene Setup ---
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x02040a);
+    scene.fog = new THREE.FogExp2(0x02040a, 0.011);
+
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 180);
+    camera.position.set(0, 2.4, 9);
+    camera.lookAt(0, 0, -15);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+    const keyLight = new THREE.DirectionalLight(0x38bdf8, 1.6);
+    keyLight.position.set(6, 10, 10);
+    scene.add(keyLight);
+
+    // --- Starfield ---
+    const starGeo = new THREE.BufferGeometry();
+    const starCount = 900;
+    const starPos = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount * 3; i += 3) {
+      starPos[i] = (Math.random() - 0.5) * 90;
+      starPos[i + 1] = (Math.random() - 0.5) * 60;
+      starPos[i + 2] = -Math.random() * 150;
+    }
+    starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+    const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.28 }));
+    scene.add(stars);
+
+    // --- Player Starfighter ---
+    const player = new THREE.Group();
+    const fuselage = new THREE.Mesh(
+      new THREE.ConeGeometry(0.55, 2.4, 6),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0369a1, emissiveIntensity: 0.6, roughness: 0.25 })
+    );
+    fuselage.rotation.x = -Math.PI / 2;
+    player.add(fuselage);
+
+    const wings = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 0.1, 0.75),
+      new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x7e22ce, emissiveIntensity: 0.5 })
+    );
+    wings.position.set(0, 0, 0.35);
+    player.add(wings);
+
+    const engineGlow = new THREE.Mesh(
+      new THREE.SphereGeometry(0.28, 12, 12),
+      new THREE.MeshBasicMaterial({ color: 0x22d3ee })
+    );
+    engineGlow.position.set(0, 0, 1.25);
+    player.add(engineGlow);
+
+    scene.add(player);
+
+    // --- Game State ---
+    let playing = false;
+    let score = 0;
+    let wave = 1;
+    let shield = 100;
+    let fireCooldown = 0;
+    let spawnTimer = 0;
+
+    const keys = {};
+    let pointerFiring = false;
+    const lasers = [];
+    const enemies = [];
+    const particles = [];
+
+    const laserGeo = new THREE.BoxGeometry(0.12, 0.12, 1.4);
+    const laserMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+    const enemyGeo = new THREE.OctahedronGeometry(0.95, 0);
+    const enemyMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xbe123c, emissiveIntensity: 0.85, roughness: 0.3 });
+    const coreGeo = new THREE.DodecahedronGeometry(0.75, 0);
+    const coreMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.75 });
+
+    window.addEventListener("keydown", (e) => {
+      keys[e.code] = true;
+      if (!playing && (e.code === "Space" || e.code === "Enter")) startGame();
+    });
+    window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+
+    window.addEventListener("pointermove", (e) => {
+      if (!playing) return;
+      const nx = (e.clientX / window.innerWidth) * 2 - 1;
+      const ny = -(e.clientY / window.innerHeight) * 2 + 1;
+      player.position.x = THREE.MathUtils.clamp(nx * 7.5, -7.5, 7.5);
+      player.position.y = THREE.MathUtils.clamp(ny * 4.2, -3.8, 4.2);
+    });
+    window.addEventListener("pointerdown", () => { if (playing) pointerFiring = true; });
+    window.addEventListener("pointerup", () => { pointerFiring = false; });
+
+    function spawnExplosion(pos, colorHex, count = 16) {
+      const geo = new THREE.BoxGeometry(0.22, 0.22, 0.22);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      for (let i = 0; i < count; i++) {
+        const p = new THREE.Mesh(geo, mat);
+        p.position.copy(pos);
+        p.userData.vel = new THREE.Vector3(
+          (Math.random() - 0.5) * 14,
+          (Math.random() - 0.5) * 14,
+          (Math.random() - 0.5) * 14
+        );
+        p.userData.life = 0.5;
+        scene.add(p);
+        particles.push(p);
+      }
+    }
+
+    function fireTwinLasers() {
+      playSynth(880, 220, "sawtooth", 0.11, 0.08);
+      [-0.85, 0.85].forEach((offsetX) => {
+        const bolt = new THREE.Mesh(laserGeo, laserMat);
+        bolt.position.set(player.position.x + offsetX, player.position.y, player.position.z - 1.1);
+        scene.add(bolt);
+        lasers.push(bolt);
+      });
+    }
+
+    function spawnEnemy() {
+      const isBonus = Math.random() < 0.22;
+      const mesh = new THREE.Mesh(isBonus ? coreGeo : enemyGeo, isBonus ? coreMat : enemyMat);
+      mesh.position.set(
+        (Math.random() - 0.5) * 14,
+        (Math.random() - 0.5) * 7.5,
+        -125
+      );
+      mesh.userData = {
+        isBonus,
+        hp: isBonus ? 1 : 1 + Math.floor(wave / 3),
+        speed: (24 + wave * 3.2) * (isBonus ? 1.15 : 1),
+        wobble: Math.random() * Math.PI * 2,
+      };
+      scene.add(mesh);
+      enemies.push(mesh);
+    }
+
+    function updateHud() {
+      document.getElementById("scoreVal").textContent = Math.floor(score).toLocaleString();
+      document.getElementById("waveVal").textContent = String(wave);
+      document.getElementById("shieldFill").style.width = `${Math.max(0, shield)}%`;
+    }
+
+    function startGame() {
+      lasers.forEach((l) => scene.remove(l));
+      enemies.forEach((e) => scene.remove(e));
+      lasers.length = 0;
+      enemies.length = 0;
+
+      player.position.set(0, 0, 2);
+      score = 0;
+      wave = 1;
+      shield = 100;
+      spawnTimer = 0.4;
+      playing = true;
+      updateHud();
+
+      document.getElementById("overlay").style.display = "none";
+      document.getElementById("status").textContent = "";
+      playSynth(300, 620, "triangle", 0.25, 0.14);
+    }
+
+    function gameOver() {
+      playing = false;
+      pointerFiring = false;
+      playSynth(160, 40, "sawtooth", 0.65, 0.22);
+      spawnExplosion(player.position, 0xf43f5e, 28);
+
+      const finalScore = Math.floor(score);
+      document.getElementById("overTitle").textContent = "STARFIGHTER DESTROYED";
+      document.getElementById("overSub").innerHTML = `Final Score: <strong style="color:#38bdf8;font-size:22px">${finalScore.toLocaleString()}</strong> (Wave ${wave})`;
+      document.getElementById("startBtn").textContent = "RELAUNCH";
+      document.getElementById("overlay").style.display = "flex";
+
+      // Submit score to GameForge Portal Bridge
+      window.parent.postMessage({
+        source: "GAMEFORGE_GAME",
+        requestId: crypto.randomUUID(),
+        type: "SUBMIT_SCORE",
+        data: { score: finalScore, metadata: { wave } }
+      }, "*");
+      document.getElementById("status").textContent = "Score submitted to GameForge leaderboard!";
+    }
+
+    document.getElementById("startBtn").addEventListener("click", startGame);
+
+    let last = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+
+      // Scroll starfield
+      const posAttr = starGeo.attributes.position;
+      for (let i = 2; i < posAttr.array.length; i += 3) {
+        posAttr.array[i] += (playing ? 36 + wave * 3 : 12) * dt;
+        if (posAttr.array[i] > 12) posAttr.array[i] = -145;
+      }
+      posAttr.needsUpdate = true;
+
+      // Particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.userData.life -= dt;
+        p.position.addScaledVector(p.userData.vel, dt);
+        p.scale.setScalar(Math.max(0.01, p.userData.life * 2));
+        if (p.userData.life <= 0) {
+          scene.remove(p);
+          particles.splice(i, 1);
+        }
+      }
+
+      if (playing) {
+        // Keyboard flight
+        const moveSpeed = 11.5;
+        let vx = 0, vy = 0;
+        if (keys["ArrowLeft"] || keys["KeyA"]) vx -= 1;
+        if (keys["ArrowRight"] || keys["KeyD"]) vx += 1;
+        if (keys["ArrowUp"] || keys["KeyW"]) vy += 1;
+        if (keys["ArrowDown"] || keys["KeyS"]) vy -= 1;
+
+        player.position.x = THREE.MathUtils.clamp(player.position.x + vx * moveSpeed * dt, -7.5, 7.5);
+        player.position.y = THREE.MathUtils.clamp(player.position.y + vy * moveSpeed * dt, -3.8, 4.2);
+        player.rotation.z = THREE.MathUtils.lerp(player.rotation.z, -vx * 0.45, dt * 10);
+        player.rotation.x = THREE.MathUtils.lerp(player.rotation.x, vy * 0.25, dt * 10);
+
+        // Twin lasers
+        fireCooldown -= dt;
+        if ((keys["Space"] || pointerFiring) && fireCooldown <= 0) {
+          fireTwinLasers();
+          fireCooldown = 0.18;
+        }
+
+        for (let i = lasers.length - 1; i >= 0; i--) {
+          const l = lasers[i];
+          l.position.z -= 72 * dt;
+          if (l.position.z < -130) {
+            scene.remove(l);
+            lasers.splice(i, 1);
+          }
+        }
+
+        // Wave scaling & spawning
+        wave = Math.floor(score / 1500) + 1;
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+          spawnEnemy();
+          spawnTimer = Math.max(0.28, 0.95 - wave * 0.06);
+        }
+
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const e = enemies[i];
+          e.position.z += e.userData.speed * dt;
+          e.rotation.x += dt * 2.2;
+          e.rotation.y += dt * 2.8;
+          if (!e.userData.isBonus) {
+            e.position.x += Math.sin(now * 0.003 + e.userData.wobble) * dt * 2.4;
+          }
+
+          // Laser hit check
+          let destroyed = false;
+          for (let j = lasers.length - 1; j >= 0; j--) {
+            const l = lasers[j];
+            if (l.position.distanceTo(e.position) < 1.35) {
+              scene.remove(l);
+              lasers.splice(j, 1);
+              e.userData.hp--;
+              if (e.userData.hp <= 0) {
+                playSynth(240, 65, "square", 0.22, 0.14);
+                spawnExplosion(e.position, e.userData.isBonus ? 0xfacc15 : 0xf43f5e, 18);
+                score += e.userData.isBonus ? 300 : 120 * wave;
+                if (e.userData.isBonus) shield = Math.min(100, shield + 15);
+                scene.remove(e);
+                enemies.splice(i, 1);
+                destroyed = true;
+                updateHud();
+              } else {
+                playSynth(520, 320, "triangle", 0.08, 0.08);
+              }
+              break;
+            }
+          }
+          if (destroyed) continue;
+
+          // Player collision check
+          if (e.position.distanceTo(player.position) < 1.45) {
+            if (e.userData.isBonus) {
+              playSynth(740, 1100, "sine", 0.2, 0.14);
+              spawnExplosion(e.position, 0xfacc15, 14);
+              score += 400;
+              shield = Math.min(100, shield + 20);
+            } else {
+              playSynth(140, 45, "sawtooth", 0.3, 0.18);
+              spawnExplosion(e.position, 0xf43f5e, 16);
+              shield -= 34;
+            }
+            scene.remove(e);
+            enemies.splice(i, 1);
+            updateHud();
+            if (shield <= 0) {
+              gameOver();
+              break;
+            }
+            continue;
+          }
+
+          if (e.position.z > 12) {
+            scene.remove(e);
+            enemies.splice(i, 1);
+          }
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+    animate(performance.now());
+  </script>
+</body>
+</html>
