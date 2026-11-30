@@ -1,9 +1,20 @@
 ﻿import React from "react";
+import type { Metadata, Viewport } from "next";
 import { Navbar } from "../components/Navbar";
 
-export const metadata = {
-  title: "GameForge - 2D & 3D Web Gaming Platform",
-  description: "Play and build 2D and 3D browser games powered by Supabase.",
+export const metadata: Metadata = {
+  title: "GameForge — 2D & 3D Web Gaming Platform",
+  description: "Install and play 2D and 3D games powered by Supabase.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "GameForge",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0f172a",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

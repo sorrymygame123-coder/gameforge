@@ -4,6 +4,11 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../lib/supabase";
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
 export function Navbar() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [username, setUsername] = useState<string | null>(null);
@@ -15,6 +20,53 @@ export function Navbar() {
   const [newUsername, setNewUsername] = useState("");
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // PWA Install state
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isStandalone, setIsStandalone] = useState(false);
+
+  useEffect(() => {
+    // Register PWA Service Worker
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    // Check if already running as an installed app
+    if (window.matchMedia("(display-mode: standalone)").matches) {
+      setIsStandalone(true);
+    }
+
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+
+    const onAppInstalled = () => {
+      setInstallPrompt(null);
+      setIsStandalone(true);
+    };
+
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onAppInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onAppInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (installPrompt) {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      if (choice.outcome === "accepted") {
+        setInstallPrompt(null);
+      }
+    } else {
+      alert(
+        "To install GameForge as an app:\n\n• Chrome / Edge (PC): Click the Install icon in the right side of the address bar.\n• iPhone / iPad (Safari): Tap Share → Add to Home Screen.\n• Android (Chrome): Tap Menu (⋮) → Install app."
+      );
+    }
+  };
 
   const loadProfile = async (userId: string, fallbackEmail?: string) => {
     setUserEmail(fallbackEmail ?? null);
@@ -96,6 +148,8 @@ export function Navbar() {
           background: "#0f172a",
           color: "#f8fafc",
           borderBottom: "1px solid #1e293b",
+          flexWrap: "wrap",
+          gap: "0.75rem",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
@@ -108,6 +162,24 @@ export function Navbar() {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+          {!isStandalone && (
+            <button
+              onClick={handleInstallApp}
+              style={{
+                background: installPrompt ? "#10b981" : "#1e293b",
+                color: installPrompt ? "#042f2e" : "#38bdf8",
+                border: "1px solid #38bdf8",
+                padding: "0.45rem 0.9rem",
+                borderRadius: 8,
+                cursor: "pointer",
+                fontWeight: 700,
+                fontSize: 13,
+              }}
+            >
+              &#11015; Install App
+            </button>
+          )}
+
           {userEmail ? (
             <>
               <span style={{ fontSize: 14, color: "#cbd5e1" }}>
