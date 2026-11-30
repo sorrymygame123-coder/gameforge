@@ -2,6 +2,8 @@
 import type { Metadata, Viewport } from "next";
 import { Navbar } from "../components/Navbar";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "GameForge — 2D & 3D Web Gaming Platform",
   description: "Install and play 2D and 3D games powered by Supabase.",
