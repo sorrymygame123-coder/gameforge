@@ -58,7 +58,7 @@ export async function installGame(
   onProgress: (percent: number, stage: string) => void
 ): Promise<void> {
   onProgress(15, "Connecting to GameForge CDN...");
-  const response = await fetch(game.bundleUrl, { cache: "no-store" });
+  const response = await fetch(game.entryUrl, { cache: "no-store" });
   if (!response.ok) throw new Error("Failed to download game package.");
 
   onProgress(55, `Downloading ${game.title} (${game.downloadSizeMB} MB)...`);
@@ -68,7 +68,7 @@ export async function installGame(
   if ("caches" in window) {
     const cache = await caches.open(CACHE_NAME);
     await cache.put(
-      game.bundleUrl,
+      game.entryUrl,
       new Response(htmlText, { headers: { "Content-Type": "text/html; charset=utf-8" } })
     );
   }
@@ -95,7 +95,7 @@ export async function installGame(
 export async function uninstallGame(game: GameCatalogItem): Promise<void> {
   if ("caches" in window) {
     const cache = await caches.open(CACHE_NAME);
-    await cache.delete(game.bundleUrl);
+    await cache.delete(game.entryUrl);
   }
   const updated = getLocalInstalled().filter((s) => s !== game.slug);
   setLocalInstalled(updated);
@@ -109,3 +109,4 @@ export async function uninstallGame(game: GameCatalogItem): Promise<void> {
       .eq("game_slug", game.slug);
   }
 }
+

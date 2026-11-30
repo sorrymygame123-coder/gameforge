@@ -8,7 +8,7 @@ import { getAllInstalledSlugs, installGame, uninstallGame } from "../lib/install
 export default function HomePage() {
   const [games, setGames] = useState<GameCatalogItem[]>(BUILTIN_GAMES);
   const [installedSlugs, setInstalledSlugs] = useState<string[]>([]);
-  const [busySlug, setBusySlug] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<Record<string, { percent: number; stage: string }>>({});
   const [filter, setFilter] = useState<"ALL" | "2D" | "3D" | "INSTALLED">("ALL");
 
   useEffect(() => {
@@ -17,17 +17,26 @@ export default function HomePage() {
   }, []);
 
   const handleInstall = async (game: GameCatalogItem) => {
-    setBusySlug(game.slug);
-    await installGame(game);
-    setInstalledSlugs(await getAllInstalledSlugs());
-    setBusySlug(null);
+    try {
+      setDownloading((prev) => ({ ...prev, [game.slug]: { percent: 5, stage: "Starting..." } }));
+      await installGame(game, (percent, stage) => {
+        setDownloading((prev) => ({ ...prev, [game.slug]: { percent, stage } }));
+      });
+      setInstalledSlugs(await getAllInstalledSlugs());
+    } catch (err: any) {
+      alert(err?.message || "Install failed");
+    } finally {
+      setDownloading((prev) => {
+        const copy = { ...prev };
+        delete copy[game.slug];
+        return copy;
+      });
+    }
   };
 
   const handleUninstall = async (game: GameCatalogItem) => {
-    setBusySlug(game.slug);
     await uninstallGame(game);
     setInstalledSlugs(await getAllInstalledSlugs());
-    setBusySlug(null);
   };
 
   const visibleGames = games.filter((g) => {
@@ -71,7 +80,7 @@ export default function HomePage() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(310px, 1fr))", gap: "1.25rem" }}>
         {visibleGames.map((game) => {
           const isInstalled = installedSlugs.includes(game.slug);
-          const isBusy = busySlug === game.slug;
+          const progress = downloading[game.slug];
 
           return (
             <div
@@ -100,60 +109,69 @@ export default function HomePage() {
                 <p style={{ margin: 0, fontSize: 14, color: "#475569", lineHeight: 1.5 }}>{game.description}</p>
               </div>
 
-              <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-                <Link
-                  href={`/play/${game.slug}`}
-                  style={{
-                    flex: 1,
-                    textAlign: "center",
-                    background: isInstalled ? "#10b981" : "#2563eb",
-                    color: "#fff",
-                    padding: "0.6rem 1rem",
-                    borderRadius: 8,
-                    textDecoration: "none",
-                    fontWeight: 700,
-                    fontSize: 14,
-                  }}
-                >
-                  {isInstalled ? "Play Installed" : "Play Now"}
-                </Link>
+              {progress ? (
+                <div>
+                  <div style={{ fontSize: 12, color: "#2563eb", marginBottom: 4, fontWeight: 600 }}>
+                    {progress.stage} ({progress.percent}%)
+                  </div>
+                  <div style={{ width: "100%", height: 8, background: "#e2e8f0", borderRadius: 999, overflow: "hidden" }}>
+                    <div style={{ width: `${progress.percent}%`, height: "100%", background: "#2563eb", transition: "width 0.2s ease" }} />
+                  </div>
+                </div>
+              ) : (
+                <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+                  <Link
+                    href={`/play/${game.slug}`}
+                    style={{
+                      flex: 1,
+                      textAlign: "center",
+                      background: isInstalled ? "#10b981" : "#2563eb",
+                      color: "#fff",
+                      padding: "0.6rem 1rem",
+                      borderRadius: 8,
+                      textDecoration: "none",
+                      fontWeight: 700,
+                      fontSize: 14,
+                    }}
+                  >
+                    {isInstalled ? "Play Installed" : "Play Now"}
+                  </Link>
 
-                {isInstalled ? (
-                  <button
-                    onClick={() => handleUninstall(game)}
-                    disabled={isBusy}
-                    style={{
-                      background: "#f1f5f9",
-                      color: "#475569",
-                      border: "1px solid #cbd5e1",
-                      padding: "0.6rem 0.85rem",
-                      borderRadius: 8,
-                      fontWeight: 600,
-                      fontSize: 13,
-                      cursor: "pointer",
-                    }}
-                  >
-                    {isBusy ? "..." : "Uninstall"}
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => handleInstall(game)}
-                    disabled={isBusy}
-                    style={{
-                      background: "#0f172a",
-                      color: "#38bdf8",
-                      border: "none",
-                      padding: "0.6rem 0.85rem",
-                      borderRadius: 8,
-                      fontWeight: 600,
-                      fontSize: 13,
-                      cursor: "pointer",
-                    }}
-                  >
-                    {isBusy ? "Installing..." : "Install"}
-                  </button>
-                )}
-              </div>
+                  {isInstalled ? (
+                    <button
+                      onClick={() => handleUninstall(game)}
+                      style={{
+                        background: "#f1f5f9",
+                        color: "#475569",
+                        border: "1px solid #cbd5e1",
+                        padding: "0.6rem 0.85rem",
+                        borderRadius: 8,
+                        fontWeight: 600,
+                        fontSize: 13,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Uninstall
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => handleInstall(game)}
+                      style={{
+                        background: "#0f172a",
+                        color: "#38bdf8",
+                        border: "none",
+                        padding: "0.6rem 0.85rem",
+                        borderRadius: 8,
+                        fontWeight: 600,
+                        fontSize: 13,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Install
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           );
         })}
